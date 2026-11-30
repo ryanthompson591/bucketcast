@@ -409,12 +409,12 @@ def test_website_declaring_its_feed_is_imported(storage):
     assert show.previous_feed_url == "https://rss.old.example.com/shows/1/feed.xml"
 
 
-def test_relative_feed_link_and_bare_domain():
+def test_relative_feed_link_and_bare_domain(storage):
     page = b'<link rel="alternate" type="application/rss+xml" href="/podcast/rss">'
     web = FakeWeb({"https://space.example.com": page,
                    "https://space.example.com/podcast/rss": FEED})
-    url, xml = Importer(LocalStorage("/nonexistent"), opener=web,
-                        log=lambda _: None).find_feed("space.example.com")
+    imp, _ = importer(storage, web)
+    url, xml = imp.find_feed("space.example.com")
     assert url == "https://space.example.com/podcast/rss" and xml == FEED
 
 
