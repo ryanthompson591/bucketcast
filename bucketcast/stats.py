@@ -236,6 +236,34 @@ class LocalStats(StatsStore):
         return f"Local file {self.path} (development)."
 
 
+def log_download(event: DownloadEvent, stream) -> None:
+    """Write the event as one JSON line; App Engine makes it a structured log entry."""
+    payload = {"event": EVENT_NAME, "severity": "INFO",
+               "message": f"download {event.show_id}/{event.episode_id}", **event.to_dict()}
+    print(json.dumps(payload, sort_keys=True), file=stream, flush=True)
+
+
+class LogStats(StatsStore):
+    """Logs downloads but can't read them back: deployed, with no table set yet.
+
+    The log sink creates the BigQuery table only when the first download log
+    line arrives, so the public service has to log before any table exists.
+    """
+
+    def __init__(self, stream=None):
+        self._stream = stream or sys.stdout
+
+    def record(self, event):
+        log_download(event, self._stream)
+
+    def rows(self, show_id, since):
+        return []
+
+    def describe(self):
+        return ("Download logs only. No BigQuery table is set "
+                "(BUCKETCAST_STATS_BQ_TABLE), so counts can't be read yet.")
+
+
 class BigQueryStats(StatsStore):
     """Structured logs out, BigQuery queries in.
 
@@ -252,10 +280,7 @@ class BigQueryStats(StatsStore):
         self._client = None
 
     def record(self, event):
-        # App Engine turns a JSON line on stdout into a structured log entry.
-        payload = {"event": EVENT_NAME, "severity": "INFO",
-                   "message": f"download {event.show_id}/{event.episode_id}", **event.to_dict()}
-        print(json.dumps(payload, sort_keys=True), file=self._stream, flush=True)
+        log_download(event, self._stream)
 
     def query(self, has_since: bool) -> str:
         since_clause = "AND timestamp >= @since" if has_since else ""
@@ -300,7 +325,15 @@ class BigQueryStats(StatsStore):
         return f"BigQuery table {self.table}."
 
 
-def stats_from_config(config: dict) -> StatsStore:
+def stats_from_config(config: dict, on_cloud: bool | None = None) -> StatsStore:
+    """BigQuery when a table is set; on Google Cloud without one, logs only
+    (its disk is read-only, and the sink needs logs before the table exists);
+    otherwise a local file, for development."""
     if config.get("STATS_BQ_TABLE"):
         return BigQueryStats(config["STATS_BQ_TABLE"])
+    if on_cloud is None:
+        from .auth import on_google_cloud
+        on_cloud = on_google_cloud()
+    if on_cloud:
+        return LogStats()
     return LocalStats(config.get("STATS_LOCAL_DIR", ".local-stats"))
