@@ -416,10 +416,11 @@ through the show page. Within about a minute a table appears:
 bq ls bucketcast_logs
 ```
 
-**Unconfirmed:** the table's name. By Google's naming rule it should be
-`appengine_googleapis_com_stdout`, but use whatever `bq ls` shows. Put it in
-`admin.yaml` as `BUCKETCAST_STATS_BQ_TABLE: "PROJECT_ID.bucketcast_logs.TABLE"`
-and deploy the admin again.
+The table is named `stdout` (confirmed on the first deploy, Dec 2026; check
+with `bq ls` anyway). Put it in `admin.yaml` as
+`BUCKETCAST_STATS_BQ_TABLE: "PROJECT_ID.bucketcast_logs.stdout"` and deploy the
+admin again (`gcloud app deploy admin.yaml`). The public service needs no
+change: it logs downloads whether or not a table is set.
 
 - [ ] The show's Stats page shows the download you just made. If it shows an
       error instead, the admin's logs have the reason; the likeliest causes
