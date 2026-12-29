@@ -13,12 +13,14 @@ from bucketcast.stats import (
     BigQueryStats,
     DownloadEvent,
     LocalStats,
+    LogStats,
     Row,
     app_name,
     hash_ip,
     is_bot,
     is_countable,
     load_salt,
+    stats_from_config,
     summarize,
 )
 from bucketcast.storage import LocalStorage
@@ -189,6 +191,32 @@ def test_bigquery_query_shape_and_table_validation():
     for bad in ["downloads", "a.b", "a.b.c; DROP TABLE x", "a.b.`c`"]:
         with pytest.raises(ValueError):
             BigQueryStats(bad)
+
+
+def test_log_only_store_logs_the_same_line_and_reads_nothing():
+    out = io.StringIO()
+    store = LogStats(stream=out)
+    store.record(event(byte_range="bytes=0-"))
+    line = json.loads(out.getvalue())
+    assert line["event"] == "bucketcast.download" and line["show_id"] == "my-show"
+    assert store.rows("my-show", None) == []
+    assert "BUCKETCAST_STATS_BQ_TABLE" in store.describe()
+
+
+def test_which_store_the_config_picks(tmp_path):
+    table = {"STATS_BQ_TABLE": "p.d.t"}
+    assert isinstance(stats_from_config(table, on_cloud=True), BigQueryStats)
+    assert isinstance(stats_from_config(table, on_cloud=False), BigQueryStats)
+    # Deployed without a table yet: log, so the sink can create the table.
+    # (App Engine's disk is read-only, so a local file would never work there.)
+    assert isinstance(stats_from_config({}, on_cloud=True), LogStats)
+    local = stats_from_config({"STATS_LOCAL_DIR": str(tmp_path)}, on_cloud=False)
+    assert isinstance(local, LocalStats)
+
+
+def test_on_app_engine_without_a_table_downloads_are_logged(monkeypatch):
+    monkeypatch.setenv("GAE_ENV", "standard")
+    assert isinstance(stats_from_config({}), LogStats)
 
 
 # --- tracking redirect -------------------------------------------------------

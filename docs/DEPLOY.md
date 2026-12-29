@@ -404,7 +404,10 @@ Three grants, each as narrow as it can be:
    gcloud projects add-iam-policy-binding PROJECT_ID --member="serviceAccount:bucketcast-admin@PROJECT_ID.iam.gserviceaccount.com" --role="roles/bigquery.jobUser" --condition=None
    ```
 
-The public service gets no BigQuery access. It only writes log lines.
+The public service gets no BigQuery access. It only writes log lines, and it
+does that on App Engine whether or not a table is set, so the sink can create
+the table from the first download. (`scripts/setup-stats.sh PROJECT_ID` does
+the dataset, sink and grants above in one go.)
 
 Turn on **Count downloads** for a show, rebuild it, and play an episode
 through the show page. Within about a minute a table appears:
